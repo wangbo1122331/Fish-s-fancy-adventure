@@ -1,839 +1,1334 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>大鱼吃小鱼 - 限时变大版</title>
-    
+
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
 
     <style>
         body {
-            margin: 0; overflow: hidden; background-color: #1a1a1a;
-            display: flex; justify-content: center; align-items: center;
-            height: 100vh; font-family: 'Microsoft YaHei', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Microsoft YaHei', sans-serif;
         }
-        
+
         #game-container {
             position: relative;
-            width: 100vh; height: 100vh; 
-            max-width: 56.25vh; 
+            width: 100vh;
+            height: 100vh;
+            max-width: 56.25vh;
             background: #000;
-            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.8);
             overflow: hidden;
         }
 
-        #input-video { display: none; }
-        
+        #input-video {
+            display: none;
+        }
+
         canvas {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
             z-index: 1;
         }
 
         #ui-layer {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            z-index: 10; pointer-events: none;
-            display: flex; flex-direction: column;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
         }
 
         /* 顶部布局 */
         .top-hud {
             padding: 20px;
-            display: flex; justify-content: space-between; align-items: flex-start;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
             position: relative;
         }
-        
+
         /* 中间的大分数值 */
         .center-score {
-            position: absolute; left: 50%; top: 20px;
+            position: absolute;
+            left: 50%;
+            top: 20px;
             transform: translateX(-50%);
-            font-size: 48px; font-weight: 900; color: #ffd700;
+            font-size: 48px;
+            font-weight: 900;
+            color: #ffd700;
             text-shadow: 2px 2px 0 #000, 0 0 20px rgba(255, 215, 0, 0.5);
             z-index: 2;
         }
 
-        .hud-left, .hud-right { z-index: 1; display: flex; flex-direction: column; gap: 5px; }
-        .timer { font-size: 24px; color: #fff; font-weight: bold; text-shadow: 1px 1px 2px black; }
-        
-        .status-badge { 
-            padding: 5px 12px; border-radius: 20px; font-weight: bold; font-size: 14px; 
-            color: #fff; text-shadow: 1px 1px 1px rgba(0,0,0,0.5);
-            opacity: 0; transition: opacity 0.3s;
+        .hud-left,
+        .hud-right {
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
         }
-        .badge-boost { background: linear-gradient(90deg, #FFD700, #FFA500); border: 1px solid #fff; box-shadow: 0 0 10px gold; }
-        .badge-debuff { background: rgba(255, 0, 0, 0.6); border: 1px solid red; box-shadow: 0 0 10px red; }
-        .badge-current { background: linear-gradient(90deg, #00c6ff, #0072ff); border: 1px solid cyan; box-shadow: 0 0 10px cyan; }
+
+        .timer {
+            font-size: 24px;
+            color: #fff;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px black;
+        }
+
+        .status-badge {
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 14px;
+            color: #fff;
+            text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .badge-boost {
+            background: linear-gradient(90deg, #FFD700, #FFA500);
+            border: 1px solid #fff;
+            box-shadow: 0 0 10px gold;
+        }
+
+        .badge-debuff {
+            background: rgba(255, 0, 0, 0.6);
+            border: 1px solid red;
+            box-shadow: 0 0 10px red;
+        }
+
+        .badge-current {
+            background: linear-gradient(90deg, #00c6ff, #0072ff);
+            border: 1px solid cyan;
+            box-shadow: 0 0 10px cyan;
+        }
 
         #action-toast {
-            position: absolute; top: 40%; left: 50%; 
+            position: absolute;
+            top: 40%;
+            left: 50%;
             transform: translate(-50%, -50%) scale(0.5);
-            width: 100%; text-align: center;
-            font-size: 42px; font-weight: 900;
+            width: 100%;
+            text-align: center;
+            font-size: 42px;
+            font-weight: 900;
             text-shadow: 3px 3px 0 #000, -1px -1px 0 #000;
             opacity: 0;
             transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            z-index: 90; pointer-events: none;
+            z-index: 90;
+            pointer-events: none;
         }
-        .toast-active { opacity: 1 !important; transform: translate(-50%, -50%) scale(1) !important; }
+
+        .toast-active {
+            opacity: 1 !important;
+            transform: translate(-50%, -50%) scale(1) !important;
+        }
 
         #start-screen {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.6);
-            display: flex; flex-direction: column; justify-content: center; align-items: center;
-            z-index: 60; pointer-events: auto;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 60;
+            pointer-events: auto;
         }
+
         .start-btn {
-            padding: 20px 60px; font-size: 32px; font-weight: bold;
+            padding: 20px 60px;
+            font-size: 32px;
+            font-weight: bold;
             background: linear-gradient(to bottom, #00c6ff, #0072ff);
-            border: 4px solid #fff; border-radius: 50px;
-            color: white; cursor: pointer;
-            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            border: 4px solid #fff;
+            border-radius: 50px;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
             animation: pulse 1.5s infinite;
             pointer-events: auto;
         }
-        .start-btn:disabled { background: #555; cursor: not-allowed; animation: none; }
-        .start-hint { color: white; margin-top: 20px; font-size: 18px; text-shadow: 1px 1px 2px black; }
+
+        .start-btn:disabled {
+            background: #555;
+            cursor: not-allowed;
+            animation: none;
+        }
+
+        .start-hint {
+            color: white;
+            margin-top: 20px;
+            font-size: 18px;
+            text-shadow: 1px 1px 2px black;
+        }
 
         /* 眩晕覆盖层 */
         #stun-overlay {
-            position: absolute; top: 35%; left: 0; width: 100%;
-            text-align: center; display: none; pointer-events: none;
+            position: absolute;
+            top: 35%;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            display: none;
+            pointer-events: none;
         }
-        .stun-title { font-size: 40px; color: #ff3333; font-weight: 900; -webkit-text-stroke: 1px white; }
-        .stun-timer { font-size: 80px; color: white; font-weight: bold; text-shadow: 0 0 20px red; }
-        .stun-hint { font-size: 18px; color: #ffd700; margin-top: 10px; animation: bounce 1s infinite; }
+
+        .stun-title {
+            font-size: 40px;
+            color: #ff3333;
+            font-weight: 900;
+            -webkit-text-stroke: 1px white;
+        }
+
+        .touch-controls {
+            position: absolute;
+            bottom: 30px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            z-index: 90;
+            pointer-events: auto;
+        }
+
+        .control-btn {
+            padding: 12px 32px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 50px;
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+            transition: transform 0.1s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn-poison {
+            background: linear-gradient(to bottom, #ff4d4d, #cc0000);
+        }
+
+        .btn-help {
+            background: linear-gradient(to bottom, #00dbde, #fc00ff);
+        }
+
+        /* Hide keyboard hints on small screens if needed, but keeping for now */
+        @media (max-width: 600px) {
+            .controls {
+                display: none;
+            }
+        }
+
+        .stun-timer {
+            font-size: 80px;
+            color: white;
+            font-weight: bold;
+            text-shadow: 0 0 20px red;
+        }
+
+        .stun-hint {
+            font-size: 18px;
+            color: #ffd700;
+            margin-top: 10px;
+            animation: bounce 1s infinite;
+        }
 
         /* 结算界面 */
         #result-screen {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.5); 
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
             backdrop-filter: blur(2px);
-            display: flex; flex-direction: column; justify-content: center; align-items: center;
-            z-index: 50; display: none; color: white; pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            display: none;
+            color: white;
+            pointer-events: auto;
         }
-        .result-title { font-size: 48px; margin-bottom: 5px; text-shadow: 0 0 20px gold; font-weight: 900; }
-        
-        .score-label { font-size: 14px; color: #eee; margin-top: 10px; font-weight: bold; text-shadow: 1px 1px 1px black; }
-        .final-score { font-size: 72px; color: #ffd700; margin-bottom: 30px; font-family: monospace; text-shadow: 4px 4px 0 #000; line-height: 1;}
-        
+
+        .result-title {
+            font-size: 48px;
+            margin-bottom: 5px;
+            text-shadow: 0 0 20px gold;
+            font-weight: 900;
+        }
+
+        .score-label {
+            font-size: 14px;
+            color: #eee;
+            margin-top: 10px;
+            font-weight: bold;
+            text-shadow: 1px 1px 1px black;
+        }
+
+        .final-score {
+            font-size: 72px;
+            color: #ffd700;
+            margin-bottom: 30px;
+            font-family: monospace;
+            text-shadow: 4px 4px 0 #000;
+            line-height: 1;
+        }
+
         .rank-row {
-            display: flex; gap: 20px; width: 90%; justify-content: center;
+            display: flex;
+            gap: 20px;
+            width: 90%;
+            justify-content: center;
         }
-        .rank-card { 
-            flex: 1; text-align: center; background: rgba(0,0,0,0.6); 
-            padding: 15px 10px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.3);
+
+        .rank-card {
+            flex: 1;
+            text-align: center;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 15px 10px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
         }
-        .rank-icon { font-size: 32px; margin-bottom: 5px; display: block;}
-        .rank-title { font-size: 14px; font-weight: bold; color: #ddd; margin-bottom: 5px; }
-        .rank-name { font-size: 16px; font-weight: 900; color: #fff; }
-        .rank-value { font-size: 12px; color: #ffd700; margin-top: 2px; }
 
-        .restart-btn { margin-top: 40px; padding: 15px 50px; font-size: 22px; background: linear-gradient(45deg, #FFD700, #FFA500); border: none; border-radius: 30px; color: white; cursor: pointer; font-weight: bold; text-shadow: 1px 1px 2px rgba(0,0,0,0.3); box-shadow: 0 5px 15px rgba(255, 215, 0, 0.4); }
+        .rank-icon {
+            font-size: 32px;
+            margin-bottom: 5px;
+            display: block;
+        }
 
-        .controls { position: absolute; bottom: 20px; left: 20px; color: rgba(255,255,255,0.8); font-size: 12px; line-height: 1.6; text-shadow: 1px 1px 1px black;}
-        .key { background: #333; padding: 2px 6px; border-radius: 4px; border: 1px solid #555; color: #fff; font-weight: bold; }
+        .rank-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #ddd;
+            margin-bottom: 5px;
+        }
 
-        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
-        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-        .shake { animation: shake 0.5s; }
-        @keyframes shake { 0% { transform: translate(1px, 1px) rotate(0deg); } 10% { transform: translate(-1px, -2px) rotate(-1deg); } 20% { transform: translate(-3px, 0px) rotate(1deg); } 30% { transform: translate(3px, 2px) rotate(0deg); } 40% { transform: translate(1px, -1px) rotate(1deg); } 50% { transform: translate(-1px, 2px) rotate(-1deg); } 60% { transform: translate(-3px, 1px) rotate(0deg); } 70% { transform: translate(3px, 1px) rotate(-1deg); } 80% { transform: translate(-1px, -1px) rotate(1deg); } 90% { transform: translate(1px, 2px) rotate(0deg); } 100% { transform: translate(1px, -2px) rotate(-1deg); } }
-        
+        .rank-name {
+            font-size: 16px;
+            font-weight: 900;
+            color: #fff;
+        }
+
+        .rank-value {
+            font-size: 12px;
+            color: #ffd700;
+            margin-top: 2px;
+        }
+
+        .restart-btn {
+            margin-top: 40px;
+            padding: 15px 50px;
+            font-size: 22px;
+            background: linear-gradient(45deg, #FFD700, #FFA500);
+            border: none;
+            border-radius: 30px;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.3);
+            box-shadow: 0 5px 15px rgba(255, 215, 0, 0.4);
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 12px;
+            line-height: 1.6;
+            text-shadow: 1px 1px 1px black;
+        }
+
+        .key {
+            background: #333;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid #555;
+            color: #fff;
+            font-weight: bold;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.1);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        @keyframes bounce {
+
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+
+        .shake {
+            animation: shake 0.5s;
+        }
+
+        @keyframes shake {
+            0% {
+                transform: translate(1px, 1px) rotate(0deg);
+            }
+
+            10% {
+                transform: translate(-1px, -2px) rotate(-1deg);
+            }
+
+            20% {
+                transform: translate(-3px, 0px) rotate(1deg);
+            }
+
+            30% {
+                transform: translate(3px, 2px) rotate(0deg);
+            }
+
+            40% {
+                transform: translate(1px, -1px) rotate(1deg);
+            }
+
+            50% {
+                transform: translate(-1px, 2px) rotate(-1deg);
+            }
+
+            60% {
+                transform: translate(-3px, 1px) rotate(0deg);
+            }
+
+            70% {
+                transform: translate(3px, 1px) rotate(-1deg);
+            }
+
+            80% {
+                transform: translate(-1px, -1px) rotate(1deg);
+            }
+
+            90% {
+                transform: translate(1px, 2px) rotate(0deg);
+            }
+
+            100% {
+                transform: translate(1px, -2px) rotate(-1deg);
+            }
+        }
+
         #fish-alert {
-            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            width: 100%; text-align: center;
-            font-size: 48px; font-weight: 900; color: #ff3333;
-            text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 0 0 20px rgba(255,0,0,0.5);
-            display: none; z-index: 80; pointer-events: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            text-align: center;
+            font-size: 48px;
+            font-weight: 900;
+            color: #ff3333;
+            text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 0 0 20px rgba(255, 0, 0, 0.5);
+            display: none;
+            z-index: 80;
+            pointer-events: none;
         }
 
-        .hidden { display: none !important; }
+        .hidden {
+            display: none !important;
+        }
     </style>
 </head>
+
 <body>
 
-<div id="game-container">
-    <video id="input-video" playsinline></video>
-    <canvas id="gameCanvas"></canvas>
+    <div id="game-container">
+        <video id="input-video" playsinline></video>
+        <canvas id="gameCanvas"></canvas>
 
-    <div id="ui-layer">
-        <div class="top-hud">
-            <div class="hud-left">
-                <div id="game-timer" class="timer">60s</div>
+        <div id="ui-layer">
+            <div class="top-hud">
+                <div class="hud-left">
+                    <div id="game-timer" class="timer">60s</div>
+                </div>
+
+                <div id="game-score" class="center-score">0</div>
+
+                <div class="hud-right">
+                    <div id="boost-status" class="status-badge badge-boost">🚀 冲刺 (5s)</div>
+                    <div id="growth-status" class="status-badge badge-debuff">⚠️ 巨大化</div>
+                    <div id="current-status" class="status-badge badge-current">🌊 洋流干扰</div>
+                </div>
             </div>
-            
-            <div id="game-score" class="center-score">0</div>
 
-            <div class="hud-right">
-                <div id="boost-status" class="status-badge badge-boost">🚀 冲刺 (5s)</div>
-                <div id="growth-status" class="status-badge badge-debuff">⚠️ 巨大化</div>
-                <div id="current-status" class="status-badge badge-current">🌊 洋流干扰</div>
+            <div id="fish-alert">主播变成鱼了</div>
+            <div id="action-toast"></div>
+
+            <div id="start-screen">
+                <h1 style="color:white; margin-bottom: 20px; text-shadow:0 0 10px cyan;">小鱼的奇妙冒险</h1>
+                <button class="start-btn" id="start-game-btn" disabled>初始化中...</button>
+                <div class="start-hint">先晃动脑袋，确认小鱼挂在鼻子上</div>
+            </div>
+
+            <div id="stun-overlay">
+                <div class="stun-title">😵 撞晕了!</div>
+                <div id="stun-countdown" class="stun-timer">10</div>
+                <div class="stun-hint">暂停移动... (按2送爱心唤醒)</div>
+            </div>
+
+            <div class="touch-controls">
+                <button class="control-btn btn-poison" id="btn-trouble">😈 捣乱1</button>
+                <button class="control-btn btn-help" id="btn-boost">👼 助力2</button>
+            </div>
+
+            <div class="controls">
+                <p><span class="key">1</span> 捣乱 (生长激素)</p>
+                <p><span class="key">2</span> 助力 (爱心/加速)</p>
             </div>
         </div>
 
-        <div id="fish-alert">主播变成鱼了</div>
-        <div id="action-toast"></div>
+        <div id="result-screen">
+            <div id="result-title" class="result-title">本局战报</div>
+            <div class="score-label">最终得分</div>
+            <div id="final-score-display" class="final-score">0</div>
 
-        <div id="start-screen">
-            <h1 style="color:white; margin-bottom: 20px; text-shadow:0 0 10px cyan;">小鱼的奇妙冒险</h1>
-            <button class="start-btn" id="start-game-btn" disabled>初始化中...</button>
-            <div class="start-hint">先晃动脑袋，确认小鱼挂在鼻子上</div>
-        </div>
+            <div class="rank-row">
+                <div class="rank-card" style="border-color: #ff69b4;">
+                    <span class="rank-icon">👼</span>
+                    <div class="rank-title" style="color:#ffb6c1">守护天使</div>
+                    <div id="protector-name" class="rank-name">榜一大哥</div>
+                    <div id="protector-val" class="rank-val">贡献 0 爱心</div>
+                </div>
+                <div class="rank-card" style="border-color: #adff2f;">
+                    <span class="rank-icon">😈</span>
+                    <div class="rank-title" style="color:#adff2f">捣蛋鬼</div>
+                    <div id="troublemaker-name" class="rank-name">调皮观众</div>
+                    <div id="troublemaker-val" class="rank-val">投喂 0 激素</div>
+                </div>
+            </div>
 
-        <div id="stun-overlay">
-            <div class="stun-title">😵 撞晕了!</div>
-            <div id="stun-countdown" class="stun-timer">10</div>
-            <div class="stun-hint">暂停移动... (按2送爱心唤醒)</div>
-        </div>
-
-        <div class="controls">
-            <p><span class="key">1</span> 捣乱 (生长激素)</p>
-            <p><span class="key">2</span> 助力 (爱心/加速)</p>
+            <button class="restart-btn" onclick="location.reload()">再玩一次</button>
         </div>
     </div>
 
-    <div id="result-screen">
-        <div id="result-title" class="result-title">本局战报</div>
-        <div class="score-label">最终得分</div>
-        <div id="final-score-display" class="final-score">0</div>
-        
-        <div class="rank-row">
-            <div class="rank-card" style="border-color: #ff69b4;">
-                <span class="rank-icon">👼</span>
-                <div class="rank-title" style="color:#ffb6c1">守护天使</div>
-                <div id="protector-name" class="rank-name">榜一大哥</div>
-                <div id="protector-val" class="rank-val">贡献 0 爱心</div>
-            </div>
-            <div class="rank-card" style="border-color: #adff2f;">
-                <span class="rank-icon">😈</span>
-                <div class="rank-title" style="color:#adff2f">捣蛋鬼</div>
-                <div id="troublemaker-name" class="rank-name">调皮观众</div>
-                <div id="troublemaker-val" class="rank-val">投喂 0 激素</div>
-            </div>
-        </div>
-        
-        <button class="restart-btn" onclick="location.reload()">再玩一次</button>
-    </div>
-</div>
-
-<script>
-const CONFIG = {
-    DURATION: 60,
-    STUN_TIME: 10,
-    SCROLL_SPEED: 4,
-    MAX_SPEED_MULTIPLIER: 1.5,
-    BOOST_SPEED_MULTIPLIER: 2.0, 
-    CORAL_GAP: 300,
-    CORAL_WIDTH: 80,
-    CORAL_SPAWN_RATE_MS: 1300, 
-    PLAYER_BASE_SIZE: 30,
-    GROWTH_MULTIPLIERS: [1.0, 1.5, 2.0, 2.5], 
-    MAX_GROWTH_LEVEL: 3, 
-    PLAYER_SMOOTH: 0.2,
-    GROWTH_DURATION_MS: 10000, 
-    BOOST_DURATION_MS: 5000,
-    CURRENT_DURATION_ADD: 3000, 
-    CURRENT_JITTER_STRENGTH: 60,
-    FISH_OFFSET_X: -160     
-};
-
-const STATE = {
-    READY: 'ready',     
-    PLAYING: 'playing',
-    STUNNED: 'stunned',
-    GAME_OVER: 'game_over'
-};
-
-class Game {
-    constructor() {
-        this.canvas = document.getElementById('gameCanvas');
-        this.ctx = this.canvas.getContext('2d');
-        this.video = document.getElementById('input-video');
-        this.container = document.getElementById('game-container');
-        
-        this.playerImg = new Image();
-        this.playerImg.src = 'puffer.png'; 
-        
-        this.state = STATE.READY;
-        this.width = this.container.clientWidth;
-        this.height = this.container.clientHeight;
-        this.canvas.width = this.width;
-        this.canvas.height = this.height;
-
-        this.nose = { x: this.width/2, y: this.height/2 };
-        
-        this.player = {
-            x: this.width/2, 
-            y: this.height/2,
-            radius: CONFIG.PLAYER_BASE_SIZE,
-            growthLevel: 0,
-            isBoosting: false,
-            boostTimer: 0,
-            currentTimer: 0,
-            isCurrentActive: false,
-            // ★ 新增：变大倒计时
-            growthTimer: 0
+    <script>
+        const CONFIG = {
+            DURATION: 60,
+            STUN_TIME: 10,
+            SCROLL_SPEED: 4,
+            MAX_SPEED_MULTIPLIER: 1.5,
+            BOOST_SPEED_MULTIPLIER: 2.0,
+            CORAL_GAP: 300,
+            CORAL_WIDTH: 80,
+            CORAL_SPAWN_RATE_MS: 1300,
+            PLAYER_BASE_SIZE: 42,
+            GROWTH_MULTIPLIERS: [1.0, 1.5, 2.0, 2.5],
+            MAX_GROWTH_LEVEL: 3,
+            PLAYER_SMOOTH: 0.2,
+            GROWTH_DURATION_MS: 10000,
+            BOOST_DURATION_MS: 5000,
+            CURRENT_DURATION_ADD: 3000,
+            CURRENT_JITTER_STRENGTH: 60,
+            FISH_OFFSET_X: -160
         };
 
-        this.corals = [];
-        this.particles = [];
-        
-        this.lastTime = 0;
-        this.gameTime = 0;
-        this.spawnTimer = 0;
-        this.timeLeft = CONFIG.DURATION;
-        this.stunTimeLeft = 0;
-        this.stunInterval = null;
-        this.gameInterval = null;
-        this.fatalCoral = null;
-        this.currentSpeed = CONFIG.SCROLL_SPEED;
-        
-        this.score = 0;
-        this.stats = { heart: 0, poison: 0 };
+        const STATE = {
+            READY: 'ready',
+            PLAYING: 'playing',
+            STUNNED: 'stunned',
+            GAME_OVER: 'game_over'
+        };
 
-        this.uiTimer = document.getElementById('game-timer');
-        this.uiScore = document.getElementById('game-score');
-        this.uiBoost = document.getElementById('boost-status');
-        this.uiGrowth = document.getElementById('growth-status');
-        this.uiCurrent = document.getElementById('current-status');
-        this.uiFishAlert = document.getElementById('fish-alert');
-        this.uiToast = document.getElementById('action-toast'); 
-        
-        this.uiStunOverlay = document.getElementById('stun-overlay');
-        this.uiStunCount = document.getElementById('stun-countdown');
-        
-        this.uiResult = document.getElementById('result-screen');
-        this.uiResultTitle = document.getElementById('result-title');
-        this.uiFinalScore = document.getElementById('final-score-display');
-        this.uiProtectorVal = document.getElementById('protector-val');
-        this.uiTroublemakerVal = document.getElementById('troublemaker-val');
-        
-        this.uiStartScreen = document.getElementById('start-screen');
-        this.uiStartBtn = document.getElementById('start-game-btn');
-        this.uiStartBtn.addEventListener('click', () => this.startMatch());
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.video = document.getElementById('input-video');
+                this.container = document.getElementById('game-container');
 
-        this.toastTimer = null;
+                this.playerImg = new Image();
+                this.playerImg.src = 'Fish_A.png';
 
-        window.addEventListener('keydown', e => this.handleInput(e));
-        window.addEventListener('resize', () => this.resize());
+                this.stunnedPlayerImg = new Image();
+                this.stunnedPlayerImg.src = 'Fish_B.png';
 
-        this.initFaceMesh();
-    }
+                // Load column images
+                this.columnUpImg = new Image();
+                this.columnUpImg.src = 'column_up.png';
+                this.columnDownImg = new Image();
+                this.columnDownImg.src = 'column_down.png';
 
-    resize() {
-        this.width = this.container.clientWidth;
-        this.height = this.container.clientHeight;
-        this.canvas.width = this.width;
-        this.canvas.height = this.height;
-    }
+                // Collision data cache
+                this.columnUpPixels = null;
+                this.columnDownPixels = null;
+                this.columnUpRatio = 0; // w/h ratio
+                this.columnDownRatio = 0;
 
-    async initFaceMesh() {
-        try {
-            const faceMesh = new FaceMesh({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`});
-            faceMesh.setOptions({maxNumFaces: 1, refineLandmarks: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5});
-            faceMesh.onResults(this.onFaceResults.bind(this));
+                // Process images once loaded to get pixel data
+                const extractPixels = (img, isUp) => {
+                    try {
+                        const tempCanvas = document.createElement('canvas');
+                        tempCanvas.width = img.width;
+                        tempCanvas.height = img.height;
+                        const tCtx = tempCanvas.getContext('2d');
+                        tCtx.drawImage(img, 0, 0);
+                        const imageData = tCtx.getImageData(0, 0, img.width, img.height);
+                        if (isUp) {
+                            this.columnUpPixels = imageData;
+                            this.columnUpRatio = img.width / img.height;
+                        } else {
+                            this.columnDownPixels = imageData;
+                            this.columnDownRatio = img.width / img.height;
+                        }
+                    } catch (e) {
+                        console.warn("Pixel access error (CORS?):", e);
+                        // Pixels remain null, fallback will be used
+                    }
+                };
 
-            const camera = new Camera(this.video, {
-                onFrame: async () => { await faceMesh.send({image: this.video}); },
-                width: 640, height: 480
-            });
-            await camera.start();
-            
-            this.uiStartBtn.innerText = "开始挑战";
-            this.uiStartBtn.disabled = false;
-            
-            this.lastTime = performance.now();
-            this.loop();
-            
-        } catch (e) {
-            console.error(e);
-            alert("摄像头启动失败！");
-            this.uiStartBtn.innerText = "摄像头错误";
-        }
-    }
+                this.columnUpImg.onload = () => extractPixels(this.columnUpImg, true);
+                this.columnDownImg.onload = () => extractPixels(this.columnDownImg, false);
 
-    onFaceResults(results) {
-        if (this.video.readyState < 2) return;
+                this.state = STATE.READY;
+                this.width = this.container.clientWidth;
+                this.height = this.container.clientHeight;
+                this.canvas.width = this.width;
+                this.canvas.height = this.height;
 
-        if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
-            const nose = results.multiFaceLandmarks[0][1];
-            
-            const vW = this.video.videoWidth;
-            const vH = this.video.videoHeight;
-            if (vW === 0 || vH === 0) return;
+                this.nose = { x: this.width / 2, y: this.height / 2 };
 
-            const vRatio = vW / vH;
-            const cRatio = this.width / this.height;
+                this.player = {
+                    x: this.width / 2,
+                    y: this.height / 2,
+                    radius: CONFIG.PLAYER_BASE_SIZE,
+                    growthLevel: 0,
+                    isBoosting: false,
+                    boostTimer: 0,
+                    currentTimer: 0,
+                    isCurrentActive: false,
+                    // ★ 新增：变大倒计时
+                    growthTimer: 0
+                };
 
-            let drawW, drawH, startX, startY;
-            if (vRatio > cRatio) {
-                drawH = this.height; drawW = vW * (this.height / vH);
-                startX = (drawW - this.width) / 2; startY = 0;
-            } else {
-                drawW = this.width; drawH = vH * (this.width / vW);
-                startX = 0; startY = (drawH - this.height) / 2;
-            }
+                this.corals = [];
+                this.particles = [];
 
-            const mirroredX = 1 - nose.x;
-            const targetX = mirroredX * drawW - startX;
-            const targetY = nose.y * drawH - startY;
-
-            this.nose.x += (targetX - this.nose.x) * CONFIG.PLAYER_SMOOTH;
-            this.nose.y += (targetY - this.nose.y) * CONFIG.PLAYER_SMOOTH;
-        }
-    }
-
-    startMatch() {
-        this.uiStartScreen.classList.add('hidden');
-        this.state = STATE.PLAYING;
-        
-        if (this.gameInterval) clearInterval(this.gameInterval);
-
-        this.gameInterval = setInterval(() => {
-            if (this.state === STATE.PLAYING || this.state === STATE.STUNNED) {
-                this.timeLeft--;
-                this.uiTimer.innerText = this.timeLeft + 's';
-                if (this.timeLeft <= 10) this.uiTimer.classList.add('urgent');
-                
-                if (this.timeLeft <= 0) {
-                    this.triggerGameOver();
-                }
-            }
-        }, 1000);
-    }
-
-    handleInput(e) {
-        if (this.state === STATE.GAME_OVER || this.state === STATE.READY) return;
-
-        if (e.key === '1') this.triggerGrowth();
-        if (e.key === '2') this.triggerHelp();
-    }
-
-    showToast(text, color) {
-        this.uiToast.innerText = text;
-        this.uiToast.style.color = color;
-        this.uiToast.classList.add('toast-active');
-        
-        if (this.toastTimer) clearTimeout(this.toastTimer);
-        this.toastTimer = setTimeout(() => {
-            this.uiToast.classList.remove('toast-active');
-        }, 2000); 
-    }
-
-    triggerGrowth() {
-        this.stats.poison++; 
-
-        if (this.state !== STATE.PLAYING) return;
-        
-        // ★ 核心逻辑：增加等级，并刷新10s倒计时 ★
-        if (this.player.growthLevel < CONFIG.MAX_GROWTH_LEVEL) {
-            this.player.growthLevel++;
-            
-            // 文案逻辑
-            let msg = "超级鱼粮生效"; 
-            if (this.player.growthLevel === CONFIG.MAX_GROWTH_LEVEL) {
-                msg = "超级大头鱼";
-            }
-            this.showToast(msg, "#ff3333");
-        } else {
-            // 已满级，触发洋流
-            this.player.currentTimer += CONFIG.CURRENT_DURATION_ADD;
-            this.player.isCurrentActive = true;
-            this.showToast("🌊 洋流干扰 (+3s)", "#00bfff");
-            this.createBubbles(this.player.x, this.player.y, 10, 'cyan');
-        }
-        
-        // ★ 关键：无论升不升级，只要吃了鱼粮，变大倒计时就重置为10秒
-        this.player.growthTimer = CONFIG.GROWTH_DURATION_MS;
-        
-        this.updatePlayerSize();
-        if(!this.player.isCurrentActive) {
-            this.createBubbles(this.player.x + CONFIG.FISH_OFFSET_X, this.player.y, 10, '#0f0'); 
-        }
-    }
-
-    triggerHelp() {
-        this.stats.heart++; 
-
-        if (this.state === STATE.STUNNED) {
-            this.showToast("爱心唤醒主播", "#ff69b4");
-            this.recoverFromStun();
-            return;
-        }
-
-        if (this.state === STATE.PLAYING) {
-            this.showToast("加速冲刺 !!!", "#00ffff");
-            this.player.isBoosting = true;
-            this.player.boostTimer = CONFIG.BOOST_DURATION_MS;
-            this.uiBoost.style.opacity = 1;
-            this.createBubbles(this.player.x + CONFIG.FISH_OFFSET_X, this.player.y, 30, 'gold');
-        }
-    }
-
-    updatePlayerSize() {
-        const scale = CONFIG.GROWTH_MULTIPLIERS[this.player.growthLevel];
-        this.player.radius = CONFIG.PLAYER_BASE_SIZE * scale;
-    }
-
-    hitObstacle() {
-        if (this.player.isShielded || this.player.isBoosting) return;
-
-        this.state = STATE.STUNNED;
-        this.container.classList.add('shake');
-        setTimeout(() => this.container.classList.remove('shake'), 500);
-        
-        this.stunTimeLeft = CONFIG.STUN_TIME;
-        this.uiStunOverlay.style.display = 'block';
-        this.uiStunCount.innerText = this.stunTimeLeft;
-
-        if (this.stunInterval) clearInterval(this.stunInterval);
-        this.stunInterval = setInterval(() => {
-            this.stunTimeLeft--;
-            this.uiStunCount.innerText = this.stunTimeLeft;
-            
-            if (this.stunTimeLeft <= 0) {
-                this.recoverFromStun();
-            }
-        }, 1000);
-    }
-
-    recoverFromStun() {
-        clearInterval(this.stunInterval);
-        this.state = STATE.PLAYING;
-        this.uiStunOverlay.style.display = 'none';
-        
-        this.player.growthLevel = 0;
-        this.player.growthTimer = 0; // 重置变大时间
-        this.player.currentTimer = 0;
-        this.player.isCurrentActive = false;
-        this.updatePlayerSize();
-        
-        this.player.isShielded = true; 
-        this.createBubbles(this.width/2, this.height/2, 50, 'gold');
-        
-        setTimeout(() => { this.player.isShielded = false; }, 2000);
-    }
-
-    triggerGameOver() {
-        this.state = STATE.GAME_OVER;
-        clearInterval(this.gameInterval);
-        if (this.stunInterval) clearInterval(this.stunInterval);
-        
-        this.uiStunOverlay.style.display = 'none';
-        
-        this.uiResult.style.display = 'flex';
-        this.uiFinalScore.innerText = Math.floor(this.score);
-        this.uiProtectorVal.innerText = `贡献 ${this.stats.heart} 爱心`;
-        this.uiTroublemakerVal.innerText = `投喂 ${this.stats.poison} 鱼粮`;
-    }
-
-    loop() {
-        requestAnimationFrame(() => this.loop());
-
-        const now = performance.now();
-        const deltaTime = now - this.lastTime;
-        this.lastTime = now;
-        const timeScale = deltaTime / 16.67;
-
-        this.ctx.clearRect(0, 0, this.width, this.height);
-        this.drawVideoBackground();
-
-        let targetY = this.nose.y;
-
-        if (this.player.isCurrentActive && this.state === STATE.PLAYING) {
-            const jitter = (Math.random() - 0.5) * CONFIG.CURRENT_JITTER_STRENGTH;
-            targetY += jitter; 
-        }
-
-        if (this.state !== STATE.STUNNED && this.state !== STATE.GAME_OVER) {
-            // 1. 计算期望位置
-            let newX = this.nose.x;
-            let newY = this.player.y + (targetY - this.player.y) * CONFIG.PLAYER_SMOOTH;
-
-            // 2. 边界限制
-            const r = this.player.radius;
-            // Y轴限制
-            newY = Math.max(r, Math.min(this.height - r, newY));
-            // X轴限制：保证鱼完全在屏幕内
-            // fishRenderX = newX + offset
-            // Limit: r <= newX + offset <= width - r
-            const minX = r - CONFIG.FISH_OFFSET_X;
-            const maxX = this.width - r - CONFIG.FISH_OFFSET_X;
-            newX = Math.max(minX, Math.min(maxX, newX));
-
-            this.player.x = newX;
-            this.player.y = newY;
-        }
-
-        if (this.state === STATE.PLAYING) {
-            this.gameTime += deltaTime;
-            
-            const progress = Math.min(this.gameTime / (CONFIG.DURATION * 1000), 1.0);
-            const difficultyMult = 1 + (progress * (CONFIG.MAX_SPEED_MULTIPLIER - 1));
-            let finalSpeed = CONFIG.SCROLL_SPEED * difficultyMult;
-            
-            if (this.player.isBoosting) {
-                finalSpeed *= CONFIG.BOOST_SPEED_MULTIPLIER;
-            }
-            this.currentSpeed = finalSpeed;
-
-            this.score += (this.currentSpeed * timeScale) * 0.1;
-            this.uiScore.innerText = Math.floor(this.score);
-
-            this.spawnTimer += deltaTime;
-            let currentSpawnRate = CONFIG.CORAL_SPAWN_RATE_MS;
-            if (this.player.isBoosting) currentSpawnRate /= 1.5; 
-
-            if (this.spawnTimer > currentSpawnRate) {
-                this.spawnCoral();
+                this.lastTime = 0;
+                this.gameTime = 0;
                 this.spawnTimer = 0;
+                this.timeLeft = CONFIG.DURATION;
+                this.stunTimeLeft = 0;
+                this.stunInterval = null;
+                this.gameInterval = null;
+                this.fatalCoral = null;
+                this.currentSpeed = CONFIG.SCROLL_SPEED;
+
+                this.score = 0;
+                this.stats = { heart: 0, poison: 0 };
+
+                this.uiTimer = document.getElementById('game-timer');
+                this.uiScore = document.getElementById('game-score');
+                this.uiBoost = document.getElementById('boost-status');
+                this.uiGrowth = document.getElementById('growth-status');
+                this.uiCurrent = document.getElementById('current-status');
+                this.uiFishAlert = document.getElementById('fish-alert');
+                this.uiToast = document.getElementById('action-toast');
+
+                this.uiStunOverlay = document.getElementById('stun-overlay');
+                this.uiStunCount = document.getElementById('stun-countdown');
+
+                this.uiResult = document.getElementById('result-screen');
+                this.uiResultTitle = document.getElementById('result-title');
+                this.uiFinalScore = document.getElementById('final-score-display');
+                this.uiProtectorVal = document.getElementById('protector-val');
+                this.uiTroublemakerVal = document.getElementById('troublemaker-val');
+
+                this.uiStartScreen = document.getElementById('start-screen');
+                this.uiStartBtn = document.getElementById('start-game-btn');
+                this.uiStartBtn.addEventListener('click', () => this.startMatch());
+
+                // Touch Controls
+                this.btnTrouble = document.getElementById('btn-trouble');
+                this.btnBoost = document.getElementById('btn-boost');
+
+                this.btnTrouble.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.triggerGrowth();
+                });
+                this.btnBoost.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.triggerHelp();
+                });
+
+                this.toastTimer = null;
+
+                window.addEventListener('keydown', e => this.handleInput(e));
+                window.addEventListener('resize', () => this.resize());
+
+                this.initFaceMesh();
             }
 
-            this.updateCorals(timeScale, true); 
-            
-            // ★ 核心：变大状态倒计时逻辑
-            if (this.player.growthTimer > 0) {
-                this.player.growthTimer -= deltaTime;
-                this.uiGrowth.style.opacity = 1;
-                this.uiGrowth.innerText = `⚠️ 巨大化 (${Math.ceil(this.player.growthTimer/1000)}s)`;
-                
-                // 时间结束，恢复正常
-                if (this.player.growthTimer <= 0) {
-                    this.player.growthLevel = 0;
-                    this.player.isOverloaded = false;
-                    this.player.currentTimer = 0; // 同时清除洋流
-                    this.player.isCurrentActive = false;
-                    this.updatePlayerSize();
-                    this.uiGrowth.style.opacity = 0;
-                }
-            } else {
-                this.uiGrowth.style.opacity = 0;
+            resize() {
+                this.width = this.container.clientWidth;
+                this.height = this.container.clientHeight;
+                this.canvas.width = this.width;
+                this.canvas.height = this.height;
             }
 
-            // 洋流提示
-            if (this.player.currentTimer > 0) {
-                this.player.currentTimer -= deltaTime;
-                this.uiCurrent.style.opacity = 1;
-                this.uiCurrent.innerText = `🌊 洋流干扰 (${Math.ceil(this.player.currentTimer/1000)}s)`;
-                if (this.player.currentTimer <= 0) {
-                    this.player.isCurrentActive = false;
-                    this.uiCurrent.style.opacity = 0;
-                }
-            } else {
-                this.uiCurrent.style.opacity = 0;
-            }
+            async initFaceMesh() {
+                try {
+                    const faceMesh = new FaceMesh({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}` });
+                    faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+                    faceMesh.onResults(this.onFaceResults.bind(this));
 
-            if (this.player.boostTimer > 0) {
-                this.player.boostTimer -= deltaTime;
-                this.uiBoost.innerText = `🚀 冲刺 (${Math.ceil(this.player.boostTimer/1000)}s)`;
-                if (this.player.boostTimer <= 0) {
-                    this.player.isBoosting = false;
-                    this.uiBoost.style.opacity = 0;
-                }
-            }
+                    const camera = new Camera(this.video, {
+                        onFrame: async () => { await faceMesh.send({ image: this.video }); },
+                        width: 640, height: 480
+                    });
+                    await camera.start();
 
-        } else if (this.state === STATE.STUNNED) {
-            this.updateCorals(timeScale, false); 
-        } 
+                    this.uiStartBtn.innerText = "开始挑战";
+                    this.uiStartBtn.disabled = false;
 
-        this.drawCorals();
-        this.drawPlayer();
-        this.drawParticles(timeScale);
-    }
+                    this.lastTime = performance.now();
+                    this.loop();
 
-    drawVideoBackground() {
-        const vW = this.video.videoWidth;
-        const vH = this.video.videoHeight;
-        if (!vW) return;
-
-        const vRatio = vW / vH;
-        const cRatio = this.width / this.height;
-        let sWidth, sHeight, sx, sy;
-
-        if (vRatio > cRatio) {
-            sHeight = vH; sWidth = vH * cRatio; sx = (vW - sWidth) / 2; sy = 0;
-        } else {
-            sWidth = vW; sHeight = vW / cRatio; sx = 0; sy = (vH - sHeight) / 2;
-        }
-
-        this.ctx.save();
-        this.ctx.translate(this.width, 0); 
-        this.ctx.scale(-1, 1); 
-        this.ctx.drawImage(this.video, sx, sy, sWidth, sHeight, 0, 0, this.width, this.height);
-        
-        if (this.state === STATE.STUNNED) {
-            this.ctx.fillStyle = "rgba(100, 100, 100, 0.5)"; 
-            this.ctx.fillRect(0, 0, this.width, this.height);
-        }
-        this.ctx.restore();
-    }
-
-    spawnCoral() {
-        const minGapY = 100;
-        const maxGapY = this.height - 100 - CONFIG.CORAL_GAP;
-        const gapY = Math.random() * (maxGapY - minGapY) + minGapY;
-
-        this.corals.push({
-            x: this.width,
-            gapY: gapY,
-            width: CONFIG.CORAL_WIDTH,
-            hasHit: false
-        });
-    }
-
-    updateCorals(timeScale, shouldUpdatePhysics) {
-        for (let i = this.corals.length - 1; i >= 0; i--) {
-            let c = this.corals[i];
-            
-            if (shouldUpdatePhysics) {
-                c.x -= this.currentSpeed * timeScale;
-            }
-
-            if (c.x + c.width < 0) {
-                this.corals.splice(i, 1);
-                continue;
-            }
-
-            if (c.hasHit || !shouldUpdatePhysics) continue;
-
-            const fishX = this.player.x + CONFIG.FISH_OFFSET_X;
-            const fishY = this.player.y;
-
-            const fishLeft = fishX - this.player.radius * 0.7; 
-            const fishRight = fishX + this.player.radius * 0.7;
-            const fishTop = fishY - this.player.radius * 0.7;
-            const fishBottom = fishY + this.player.radius * 0.7;
-
-            if (fishRight > c.x && fishLeft < c.x + c.width) {
-                if (fishTop < c.gapY || fishBottom > c.gapY + CONFIG.CORAL_GAP) {
-                    this.hitObstacle();
+                } catch (e) {
+                    console.error(e);
+                    alert("摄像头启动失败！");
+                    this.uiStartBtn.innerText = "摄像头错误";
                 }
             }
-        }
-    }
 
-    drawCorals() {
-        this.ctx.fillStyle = '#ff7f50';
-        this.ctx.strokeStyle = '#8b0000';
-        this.ctx.lineWidth = 4;
+            onFaceResults(results) {
+                if (this.video.readyState < 2) return;
 
-        this.corals.forEach(c => {
-            this.ctx.globalAlpha = c.hasHit ? 0.3 : 1.0;
-            
-            this.ctx.fillRect(c.x, 0, c.width, c.gapY);
-            this.ctx.strokeRect(c.x, 0, c.width, c.gapY);
-            this.drawSpikes(c.x, c.gapY, c.width, true);
+                if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                    const nose = results.multiFaceLandmarks[0][1];
 
-            const bottomY = c.gapY + CONFIG.CORAL_GAP;
-            const bottomH = this.height - bottomY;
-            this.ctx.fillRect(c.x, bottomY, c.width, bottomH);
-            this.ctx.strokeRect(c.x, bottomY, c.width, bottomH);
-            this.drawSpikes(c.x, bottomY, c.width, false);
-            
-            this.ctx.globalAlpha = 1.0;
-        });
-    }
+                    const vW = this.video.videoWidth;
+                    const vH = this.video.videoHeight;
+                    if (vW === 0 || vH === 0) return;
 
-    drawSpikes(x, y, w, isTop) {
-        this.ctx.beginPath();
-        this.ctx.fillStyle = '#8b0000';
-        for(let i=0; i<3; i++) {
-            let sx = x + (w/4) * (i+1);
-            let sy = y;
-            this.ctx.moveTo(sx - 5, sy);
-            this.ctx.lineTo(sx, sy + (15 * (isTop?1:-1)));
-            this.ctx.lineTo(sx + 5, sy);
-        }
-        this.ctx.fill();
-    }
+                    const vRatio = vW / vH;
+                    const cRatio = this.width / this.height;
 
-    drawPlayer() {
-        const p = this.player;
-        const fishX = p.x + CONFIG.FISH_OFFSET_X; 
-        
-        this.ctx.save();
-        this.ctx.translate(fishX, p.y);
-        this.ctx.scale(-1, 1); 
+                    let drawW, drawH, startX, startY;
+                    if (vRatio > cRatio) {
+                        drawH = this.height; drawW = vW * (this.height / vH);
+                        startX = (drawW - this.width) / 2; startY = 0;
+                    } else {
+                        drawW = this.width; drawH = vH * (this.width / vW);
+                        startX = 0; startY = (drawH - this.height) / 2;
+                    }
 
-        if (p.isShielded || p.isBoosting) {
-            this.ctx.beginPath();
-            this.ctx.arc(0, 0, p.radius + 15, 0, Math.PI * 2);
-            this.ctx.strokeStyle = p.isBoosting ? '#ffd700' : '#00ffff';
-            this.ctx.lineWidth = 5;
-            this.ctx.shadowBlur = 20;
-            this.ctx.shadowColor = this.ctx.strokeStyle;
-            this.ctx.stroke();
-        }
+                    const mirroredX = 1 - nose.x;
+                    const targetX = mirroredX * drawW - startX;
+                    const targetY = nose.y * drawH - startY;
 
-        if (p.isOverloaded || (this.state === STATE.STUNNED && Math.floor(Date.now() / 200) % 2 === 0)) {
-            this.ctx.shadowBlur = 20;
-            this.ctx.shadowColor = 'red';
-        }
-
-        const size = p.radius * 2.5; 
-        if (this.playerImg.complete && this.playerImg.naturalWidth > 0) {
-            this.ctx.drawImage(this.playerImg, -size/2, -size/2, size, size);
-        } else {
-            this.ctx.font = `${size}px Arial`;
-            this.ctx.textAlign = 'center';
-            this.ctx.textBaseline = 'middle';
-            this.ctx.fillText("🐡", 0, 0);
-        }
-        
-        if (this.state === STATE.GAME_OVER) {
-            this.ctx.scale(2.0, 2.0); 
-        }
-        this.ctx.restore();
-
-        if (this.state === STATE.VICTORY) {
-            this.ctx.save();
-            this.ctx.translate(p.x, p.y); 
-            this.ctx.scale(-1, 1);
-            this.ctx.font = '60px Arial';
-            this.ctx.textAlign = 'center';
-            this.ctx.fillText("👑", 0, -80); 
-            this.ctx.restore();
-        }
-    }
-
-    createBubbles(x, y, count, color) {
-        for(let i=0; i<count; i++) {
-            this.particles.push({
-                x: x, y: y,
-                vx: (Math.random() - 0.5) * 5,
-                vy: (Math.random() - 1) * 5,
-                size: Math.random() * 10 + 2,
-                color: color,
-                life: 1.0
-            });
-        }
-    }
-
-    drawParticles(timeScale) {
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            let p = this.particles[i];
-            
-            p.x += p.vx * timeScale;
-            p.y += p.vy * timeScale;
-            p.life -= 0.02 * timeScale;
-
-            if (p.life <= 0) {
-                this.particles.splice(i, 1);
-                continue;
+                    this.nose.x += (targetX - this.nose.x) * CONFIG.PLAYER_SMOOTH;
+                    this.nose.y += (targetY - this.nose.y) * CONFIG.PLAYER_SMOOTH;
+                }
             }
 
-            this.ctx.globalAlpha = p.life;
-            this.ctx.fillStyle = p.color;
-            this.ctx.beginPath();
-            this.ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
-            this.ctx.fill();
-        }
-        this.ctx.globalAlpha = 1.0;
-    }
-}
+            startMatch() {
+                this.uiStartScreen.classList.add('hidden');
+                this.state = STATE.PLAYING;
 
-window.onload = () => { new Game(); };
-</script>
+                if (this.gameInterval) clearInterval(this.gameInterval);
+
+                this.gameInterval = setInterval(() => {
+                    if (this.state === STATE.PLAYING || this.state === STATE.STUNNED) {
+                        this.timeLeft--;
+                        this.uiTimer.innerText = this.timeLeft + 's';
+                        if (this.timeLeft <= 10) this.uiTimer.classList.add('urgent');
+
+                        if (this.timeLeft <= 0) {
+                            this.triggerGameOver();
+                        }
+                    }
+                }, 1000);
+            }
+
+            handleInput(e) {
+                if (this.state === STATE.GAME_OVER || this.state === STATE.READY) return;
+
+                if (e.key === '1') this.triggerGrowth();
+                if (e.key === '2') this.triggerHelp();
+            }
+
+            showToast(text, color) {
+                this.uiToast.innerText = text;
+                this.uiToast.style.color = color;
+                this.uiToast.classList.add('toast-active');
+
+                if (this.toastTimer) clearTimeout(this.toastTimer);
+                this.toastTimer = setTimeout(() => {
+                    this.uiToast.classList.remove('toast-active');
+                }, 2000);
+            }
+
+            triggerGrowth() {
+                this.stats.poison++;
+
+                if (this.state !== STATE.PLAYING) return;
+
+                // ★ 核心逻辑：增加等级，并刷新10s倒计时 ★
+                if (this.player.growthLevel < CONFIG.MAX_GROWTH_LEVEL) {
+                    this.player.growthLevel++;
+
+                    // 文案逻辑
+                    let msg = "超级鱼粮生效";
+                    if (this.player.growthLevel === CONFIG.MAX_GROWTH_LEVEL) {
+                        msg = "超级大头鱼";
+                    }
+                    this.showToast(msg, "#ff3333");
+                } else {
+                    // 已满级，触发洋流
+                    this.player.currentTimer += CONFIG.CURRENT_DURATION_ADD;
+                    this.player.isCurrentActive = true;
+                    this.showToast("🌊 洋流干扰 (+3s)", "#00bfff");
+                    this.createBubbles(this.player.x, this.player.y, 10, 'cyan');
+                }
+
+                // ★ 关键：无论升不升级，只要吃了鱼粮，变大倒计时就重置为10秒
+                this.player.growthTimer = CONFIG.GROWTH_DURATION_MS;
+
+                this.updatePlayerSize();
+                if (!this.player.isCurrentActive) {
+                    this.createBubbles(this.player.x + CONFIG.FISH_OFFSET_X, this.player.y, 10, '#0f0');
+                }
+            }
+
+            triggerHelp() {
+                this.stats.heart++;
+
+                if (this.state === STATE.STUNNED) {
+                    this.showToast("爱心唤醒主播", "#ff69b4");
+                    this.recoverFromStun();
+                    return;
+                }
+
+                if (this.state === STATE.PLAYING) {
+                    this.showToast("加速冲刺 !!!", "#00ffff");
+                    this.player.isBoosting = true;
+                    this.player.boostTimer = CONFIG.BOOST_DURATION_MS;
+                    this.uiBoost.style.opacity = 1;
+                    this.createBubbles(this.player.x + CONFIG.FISH_OFFSET_X, this.player.y, 30, 'gold');
+                }
+            }
+
+            updatePlayerSize() {
+                const scale = CONFIG.GROWTH_MULTIPLIERS[this.player.growthLevel];
+                this.player.radius = CONFIG.PLAYER_BASE_SIZE * scale;
+            }
+
+            hitObstacle() {
+                if (this.player.isShielded || this.player.isBoosting) return;
+
+                this.state = STATE.STUNNED;
+                this.container.classList.add('shake');
+                setTimeout(() => this.container.classList.remove('shake'), 500);
+
+                this.stunTimeLeft = CONFIG.STUN_TIME;
+                this.uiStunOverlay.style.display = 'block';
+                this.uiStunCount.innerText = this.stunTimeLeft;
+
+                if (this.stunInterval) clearInterval(this.stunInterval);
+                this.stunInterval = setInterval(() => {
+                    this.stunTimeLeft--;
+                    this.uiStunCount.innerText = this.stunTimeLeft;
+
+                    if (this.stunTimeLeft <= 0) {
+                        this.recoverFromStun();
+                    }
+                }, 1000);
+            }
+
+            recoverFromStun() {
+                clearInterval(this.stunInterval);
+                this.state = STATE.PLAYING;
+                this.uiStunOverlay.style.display = 'none';
+
+                this.player.growthLevel = 0;
+                this.player.growthTimer = 0; // 重置变大时间
+                this.player.currentTimer = 0;
+                this.player.isCurrentActive = false;
+                this.updatePlayerSize();
+
+                this.player.isShielded = true;
+                this.createBubbles(this.width / 2, this.height / 2, 50, 'gold');
+
+                setTimeout(() => { this.player.isShielded = false; }, 2000);
+            }
+
+            triggerGameOver() {
+                this.state = STATE.GAME_OVER;
+                clearInterval(this.gameInterval);
+                if (this.stunInterval) clearInterval(this.stunInterval);
+
+                this.uiStunOverlay.style.display = 'none';
+
+                this.uiResult.style.display = 'flex';
+                this.uiFinalScore.innerText = Math.floor(this.score);
+                this.uiProtectorVal.innerText = `贡献 ${this.stats.heart} 爱心`;
+                this.uiTroublemakerVal.innerText = `投喂 ${this.stats.poison} 鱼粮`;
+            }
+
+            loop() {
+                requestAnimationFrame(() => this.loop());
+
+                const now = performance.now();
+                const deltaTime = now - this.lastTime;
+                this.lastTime = now;
+                const timeScale = deltaTime / 16.67;
+
+                this.ctx.clearRect(0, 0, this.width, this.height);
+                this.drawVideoBackground();
+
+                let targetY = this.nose.y;
+
+                if (this.player.isCurrentActive && this.state === STATE.PLAYING) {
+                    const jitter = (Math.random() - 0.5) * CONFIG.CURRENT_JITTER_STRENGTH;
+                    targetY += jitter;
+                }
+
+                if (this.state !== STATE.STUNNED && this.state !== STATE.GAME_OVER) {
+                    // 1. 计算期望位置
+                    let newX = this.nose.x;
+                    let newY = this.player.y + (targetY - this.player.y) * CONFIG.PLAYER_SMOOTH;
+
+                    // 2. 边界限制
+                    const r = this.player.radius;
+                    // Y轴限制
+                    newY = Math.max(r, Math.min(this.height - r, newY));
+                    // X轴限制：保证鱼完全在屏幕内
+                    // fishRenderX = newX + offset
+                    // Limit: r <= newX + offset <= width - r
+                    const minX = r - CONFIG.FISH_OFFSET_X;
+                    const maxX = this.width - r - CONFIG.FISH_OFFSET_X;
+                    newX = Math.max(minX, Math.min(maxX, newX));
+
+                    this.player.x = newX;
+                    this.player.y = newY;
+                }
+
+                if (this.state === STATE.PLAYING) {
+                    this.gameTime += deltaTime;
+
+                    const progress = Math.min(this.gameTime / (CONFIG.DURATION * 1000), 1.0);
+                    const difficultyMult = 1 + (progress * (CONFIG.MAX_SPEED_MULTIPLIER - 1));
+                    let finalSpeed = CONFIG.SCROLL_SPEED * difficultyMult;
+
+                    if (this.player.isBoosting) {
+                        finalSpeed *= CONFIG.BOOST_SPEED_MULTIPLIER;
+                    }
+                    this.currentSpeed = finalSpeed;
+
+                    this.score += (this.currentSpeed * timeScale) * 0.1;
+                    this.uiScore.innerText = Math.floor(this.score);
+
+                    this.spawnTimer += deltaTime;
+                    let currentSpawnRate = CONFIG.CORAL_SPAWN_RATE_MS;
+                    if (this.player.isBoosting) currentSpawnRate /= 1.5;
+
+                    if (this.spawnTimer > currentSpawnRate) {
+                        this.spawnCoral();
+                        this.spawnTimer = 0;
+                    }
+
+                    this.updateCorals(timeScale, true);
+
+                    // ★ 核心：变大状态倒计时逻辑
+                    if (this.player.growthTimer > 0) {
+                        this.player.growthTimer -= deltaTime;
+                        this.uiGrowth.style.opacity = 1;
+                        this.uiGrowth.innerText = `⚠️ 巨大化 (${Math.ceil(this.player.growthTimer / 1000)}s)`;
+
+                        // 时间结束，恢复正常
+                        if (this.player.growthTimer <= 0) {
+                            this.player.growthLevel = 0;
+                            this.player.isOverloaded = false;
+                            this.player.currentTimer = 0; // 同时清除洋流
+                            this.player.isCurrentActive = false;
+                            this.updatePlayerSize();
+                            this.uiGrowth.style.opacity = 0;
+                        }
+                    } else {
+                        this.uiGrowth.style.opacity = 0;
+                    }
+
+                    // 洋流提示
+                    if (this.player.currentTimer > 0) {
+                        this.player.currentTimer -= deltaTime;
+                        this.uiCurrent.style.opacity = 1;
+                        this.uiCurrent.innerText = `🌊 洋流干扰 (${Math.ceil(this.player.currentTimer / 1000)}s)`;
+                        if (this.player.currentTimer <= 0) {
+                            this.player.isCurrentActive = false;
+                            this.uiCurrent.style.opacity = 0;
+                        }
+                    } else {
+                        this.uiCurrent.style.opacity = 0;
+                    }
+
+                    if (this.player.boostTimer > 0) {
+                        this.player.boostTimer -= deltaTime;
+                        this.uiBoost.innerText = `🚀 冲刺 (${Math.ceil(this.player.boostTimer / 1000)}s)`;
+                        if (this.player.boostTimer <= 0) {
+                            this.player.isBoosting = false;
+                            this.uiBoost.style.opacity = 0;
+                        }
+                    }
+
+                } else if (this.state === STATE.STUNNED) {
+                    this.updateCorals(timeScale, false);
+                }
+
+                this.drawCorals();
+                this.drawPlayer();
+                this.drawParticles(timeScale);
+            }
+
+            drawVideoBackground() {
+                const vW = this.video.videoWidth;
+                const vH = this.video.videoHeight;
+                if (!vW) return;
+
+                const vRatio = vW / vH;
+                const cRatio = this.width / this.height;
+                let sWidth, sHeight, sx, sy;
+
+                if (vRatio > cRatio) {
+                    sHeight = vH; sWidth = vH * cRatio; sx = (vW - sWidth) / 2; sy = 0;
+                } else {
+                    sWidth = vW; sHeight = vW / cRatio; sx = 0; sy = (vH - sHeight) / 2;
+                }
+
+                this.ctx.save();
+                this.ctx.translate(this.width, 0);
+                this.ctx.scale(-1, 1);
+                this.ctx.drawImage(this.video, sx, sy, sWidth, sHeight, 0, 0, this.width, this.height);
+
+                if (this.state === STATE.STUNNED) {
+                    this.ctx.fillStyle = "rgba(100, 100, 100, 0.5)";
+                    this.ctx.fillRect(0, 0, this.width, this.height);
+                }
+                this.ctx.restore();
+            }
+
+            spawnCoral() {
+                const minGapY = 100;
+                const maxGapY = this.height - 100 - CONFIG.CORAL_GAP;
+                const gapY = Math.random() * (maxGapY - minGapY) + minGapY;
+
+                this.corals.push({
+                    x: this.width,
+                    gapY: gapY,
+                    width: CONFIG.CORAL_WIDTH,
+                    hasHit: false
+                });
+            }
+
+            updateCorals(timeScale, shouldUpdatePhysics) {
+                for (let i = this.corals.length - 1; i >= 0; i--) {
+                    let c = this.corals[i];
+
+                    if (shouldUpdatePhysics) {
+                        c.x -= this.currentSpeed * timeScale;
+                    }
+
+                    if (c.x + c.width < 0) {
+                        this.corals.splice(i, 1);
+                        continue;
+                    }
+
+                    if (c.hasHit || !shouldUpdatePhysics) continue;
+
+                    const fishX = this.player.x + CONFIG.FISH_OFFSET_X;
+                    const fishY = this.player.y;
+                    const r = this.player.radius;
+
+                    // Broad-phase AABB check (horizontal)
+                    if (fishX + r > c.x && fishX - r < c.x + c.width) {
+
+                        // Check Top Column
+                        if (fishY - r < c.gapY) {
+                            if (this.checkPixelCollision(fishX, fishY, r, c.x, 0, c.width, c.gapY, this.columnUpPixels, true)) {
+                                this.hitObstacle();
+                                c.hasHit = true;
+                            }
+                        }
+
+                        // Check Bottom Column
+                        const bottomY = c.gapY + CONFIG.CORAL_GAP;
+                        if (fishY + r > bottomY) {
+                            if (this.checkPixelCollision(fishX, fishY, r, c.x, bottomY, c.width, this.height - bottomY, this.columnDownPixels, false)) {
+                                this.hitObstacle();
+                                c.hasHit = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            checkPixelCollision(cx, cy, r, rectX, rectY, rectW, rectH, pixels, isUp) {
+                if (!pixels) {
+                    // Fallback: Geometric (Tapered) Hitbox
+                    // Center of the column
+                    const colCenterX = rectX + rectW / 2;
+
+                    // Calculate relative Y position (0.0 to 1.0)
+                    let relativeY = (cy - rectY) / rectH;
+                    relativeY = Math.max(0, Math.min(1, relativeY));
+
+                    let widthFactor = 1.0;
+
+                    // Improved Taper for Stalactites - TIGHTER HITBOX
+                    // Assuming the image has internal padding (transparent sides)
+                    // We reduce the width factors to match the visible rock core.
+
+                    if (isUp) {
+                        // Top Column
+                        // Base: Reduced from 0.75 to 0.4 (assuming rock is thin)
+                        // Tip: Reduced from 0.15 to 0.1
+                        widthFactor = 0.4 - (0.3 * relativeY);
+                    }
+                    else {
+                        // Bottom Column
+                        widthFactor = 0.1 + (0.3 * relativeY);
+                    }
+
+                    // Ensure minimum width to prevent negative or zero issues
+                    widthFactor = Math.max(0.05, widthFactor);
+
+                    const effectiveWidth = rectW * widthFactor;
+                    const effectiveRadius = effectiveWidth / 2;
+
+                    // Check horizontal distance
+                    const dist = Math.abs(cx - colCenterX);
+
+                    // Hit if overlap.
+                    // Reduced fish radius factor from 0.4 to 0.25
+                    // This means we only crash if the inner 25% of the fish hits the thin column core.
+                    return dist < (effectiveRadius + r * 0.25);
+                }
+
+                // We will sample a few points on the circle of the fish
+                // Optimization: Just check center + edges? Or bounding box of fish overlap?
+                // Better: Scan the overlapping area.
+
+                // Find intersection of fish AABB and Column Rect
+                const ix = Math.max(cx - r, rectX);
+                const iy = Math.max(cy - r, rectY);
+                const iw = Math.min(cx + r, rectX + rectW) - ix;
+                const ih = Math.min(cy + r, rectY + rectH) - iy;
+
+                if (iw <= 0 || ih <= 0) return false;
+
+                // Resolution: check every N pixels to save perf
+                const step = 4;
+
+                // Map Rect to Texture Coordinates
+                // rect correlates to texture size (pixels.width, pixels.height)
+                const texW = pixels.width;
+                const texH = pixels.height;
+
+                for (let y = iy; y < iy + ih; y += step) {
+                    for (let x = ix; x < ix + iw; x += step) {
+                        // Check if point (x,y) is inside circle
+                        const dx = x - cx;
+                        const dy = y - cy;
+                        if (dx * dx + dy * dy > r * r) continue;
+
+                        // Map (x, y) to texture space
+                        // Relative to rect
+                        const relX = x - rectX;
+                        const relY = y - rectY;
+
+                        // Scale to texture
+                        const tx = Math.floor((relX / rectW) * texW);
+                        const ty = Math.floor((relY / rectH) * texH);
+
+                        if (tx >= 0 && tx < texW && ty >= 0 && ty < texH) {
+                            const alpha = pixels.data[(ty * texW + tx) * 4 + 3];
+                            if (alpha > 40) return true; // Collision!
+                        }
+                    }
+                }
+                return false;
+            }
+            drawCorals() {
+                this.corals.forEach(c => {
+                    this.ctx.globalAlpha = c.hasHit ? 0.3 : 1.0;
+
+                    // Top Column (Up)
+                    if (this.columnUpImg.complete) {
+                        // c.width is the target width
+                        // c.gapY is the target height for the top column (from 0 to gapY)
+                        this.ctx.drawImage(this.columnUpImg, c.x, 0, c.width, c.gapY);
+                    } else {
+                        // Fallback
+                        this.ctx.fillStyle = '#ff7f50';
+                        this.ctx.fillRect(c.x, 0, c.width, c.gapY);
+                    }
+
+                    // Bottom Column (Down)
+                    const bottomY = c.gapY + CONFIG.CORAL_GAP;
+                    const bottomH = this.height - bottomY;
+
+                    if (this.columnDownImg.complete) {
+                        this.ctx.drawImage(this.columnDownImg, c.x, bottomY, c.width, bottomH);
+                    } else {
+                        // Fallback
+                        this.ctx.fillStyle = '#ff7f50';
+                        this.ctx.fillRect(c.x, bottomY, c.width, bottomH);
+                    }
+
+                    this.ctx.globalAlpha = 1.0;
+                });
+            }
+
+            drawPlayer() {
+                const p = this.player;
+                const fishX = p.x + CONFIG.FISH_OFFSET_X;
+
+                this.ctx.save();
+                this.ctx.translate(fishX, p.y);
+
+                // 绘制护盾（自定义图像和emoji的护盾都需要翻转效果）
+                if (p.isShielded || p.isBoosting) {
+                    this.ctx.save();
+                    this.ctx.beginPath();
+                    this.ctx.arc(0, 0, p.radius + 15, 0, Math.PI * 2);
+                    this.ctx.strokeStyle = p.isBoosting ? '#ffd700' : '#00ffff';
+                    this.ctx.lineWidth = 5;
+                    this.ctx.shadowBlur = 20;
+                    this.ctx.shadowColor = this.ctx.strokeStyle;
+                    this.ctx.stroke();
+                    this.ctx.restore();
+                }
+
+                // 绘制阴影效果
+                if (p.isOverloaded || (this.state === STATE.STUNNED && Math.floor(Date.now() / 200) % 2 === 0)) {
+                    this.ctx.shadowBlur = 20;
+                    this.ctx.shadowColor = 'red';
+                }
+
+                const size = p.radius * 2.5;
+
+                // 根据是否是自定义图像应用不同的变换
+                if (this.playerImg.complete && this.playerImg.naturalWidth > 0) {
+                    // 自定义图像不应用水平翻转
+                    this.ctx.save();
+                    if (this.state === STATE.GAME_OVER) {
+                        this.ctx.scale(2.0, 2.0);
+                    }
+                    // 根据游戏状态选择使用哪个鱼图像
+                    const currentImg = this.state === STATE.STUNNED ? this.stunnedPlayerImg : this.playerImg;
+                    this.ctx.drawImage(currentImg, -size / 2, -size / 2, size, size);
+                    this.ctx.restore();
+                } else {
+                    // 小鱼emoji需要应用水平翻转
+                    this.ctx.save();
+                    this.ctx.scale(-1, 1);
+                    if (this.state === STATE.GAME_OVER) {
+                        this.ctx.scale(2.0, 2.0);
+                    }
+                    this.ctx.font = `${size}px Arial`;
+                    this.ctx.textAlign = 'center';
+                    this.ctx.textBaseline = 'middle';
+                    this.ctx.fillText("🐡", 0, 0);
+                    this.ctx.restore();
+                }
+
+                this.ctx.restore();
+
+                if (this.state === STATE.VICTORY) {
+                    this.ctx.save();
+                    this.ctx.translate(p.x, p.y);
+                    this.ctx.scale(-1, 1);
+                    this.ctx.font = '60px Arial';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.fillText("👑", 0, -80);
+                    this.ctx.restore();
+                }
+            }
+
+            createBubbles(x, y, count, color) {
+                for (let i = 0; i < count; i++) {
+                    this.particles.push({
+                        x: x, y: y,
+                        vx: (Math.random() - 0.5) * 5,
+                        vy: (Math.random() - 1) * 5,
+                        size: Math.random() * 10 + 2,
+                        color: color,
+                        life: 1.0
+                    });
+                }
+            }
+
+            drawParticles(timeScale) {
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    let p = this.particles[i];
+
+                    p.x += p.vx * timeScale;
+                    p.y += p.vy * timeScale;
+                    p.life -= 0.02 * timeScale;
+
+                    if (p.life <= 0) {
+                        this.particles.splice(i, 1);
+                        continue;
+                    }
+
+                    this.ctx.globalAlpha = p.life;
+                    this.ctx.fillStyle = p.color;
+                    this.ctx.beginPath();
+                    this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    this.ctx.fill();
+                }
+                this.ctx.globalAlpha = 1.0;
+            }
+        }
+
+        window.onload = () => { new Game(); };
+    </script>
 </body>
 
 </html>
